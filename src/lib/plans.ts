@@ -1,4 +1,4 @@
-import type { ApiPlan } from "./api";
+import type { ApiPlan, ApiPlanAuditEntry } from "./api";
 
 export type PlanSortOption =
   | "newest"
