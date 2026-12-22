@@ -45,6 +45,7 @@ const PaginationControl = lazy(() =>
 );
 import { cursorPage, TABLE_PAGE_SIZE } from "@/lib/pagination";
 import { Money } from "@/components/Money";
+import { downloadReceiptPdf } from "@/lib/receipt";
 
 function MandateDetailsInner() {
   const { t: tr, formatPeriod, translateMessage, formatNumber } = useI18n();
@@ -537,7 +538,8 @@ function MandateDetailsInner() {
                   <th scope="col" className="py-2 px-4">{tr("Charge #")}</th>
                   <th scope="col" className="py-2 px-4 text-right">{tr("Amount")}</th>
                   <th scope="col" className="py-2 px-4 text-right">{tr("Fee")}</th>
-                  <th scope="col" className="py-2 ps-4">{tr("Transaction")}</th>
+                  <th scope="col" className="py-2 px-4 ps-4">{tr("Transaction")}</th>
+                  <th scope="col" className="py-2 ps-4 text-right text-end">{tr("Receipt")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-edge">
@@ -555,8 +557,22 @@ function MandateDetailsInner() {
                     <td className="py-3 px-4 text-right text-end text-muted font-mono tabular-nums">
                       <Money amount={c.fee} meta={tokenMeta} digits={4} />
                     </td>
-                    <td className="py-3 ps-4">
+                    <td className="py-3 px-4 ps-4">
                       <TxLink hash={c.tx_hash} />
+                    </td>
+                    <td className="py-3 ps-4 text-right text-end">
+                      <button
+                        type="button"
+                        className="text-xs text-accent hover:underline"
+                        onClick={() => downloadReceiptPdf({
+                          charge: c,
+                          mandate,
+                          plan,
+                          tokenMeta,
+                        })}
+                      >
+                        {tr("Download receipt")}
+                      </button>
                     </td>
                   </tr>
                 ))}

@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
+import { loadSubscribeDraft, saveSubscribeDraft, clearSubscribeDraft } from "@/lib/subscribe-draft";
 import { useI18n } from "@/i18n/provider";
 import { api, type ApiPlan } from "@/lib/api";
 import { chainPlans } from "@/lib/chain";
 import { config } from "@/lib/config";
-// The SDK-backed contract module loads on demand, so the Stellar SDK
-// stays out of this route's first-load bundle.
 import { payflow } from "@/lib/lazy-payflow";
 import { useWallet } from "@/lib/wallet";
 import { metaFor } from "@/lib/token";
@@ -15,6 +15,11 @@ import { planAvailability } from "@/lib/availability";
 import { checkChargeLimit } from "@/lib/subscribe-confirmation";
 import { TxLink } from "@/components/ui";
 import { Money } from "@/components/Money";
+
+// We need to integrate draft handling into SubscribeCardFlow or wherever the subscription form fields reside.
+// Let's check existing subscribe card or flow files. Since SubscribeCardFlow might be rendered per card or as part of the subscribe flow,
+// let's check what src/app/subscribe/SubscribeCardFlow.tsx contains or export a helper hook/component used by subscribe flows.
+
 
 export function SubscribeCardFlow({
   plan,
@@ -26,6 +31,7 @@ export function SubscribeCardFlow({
   now: number;
 }) {
   const { t: tr, formatAmount, translateMessage } = useI18n();
+  const searchParams = useSearchParams();
   const { address, networkMismatch, signXdr } = useWallet();
 
   const [vaultBalance, setVaultBalance] = useState<bigint | null>(null);
@@ -35,6 +41,27 @@ export function SubscribeCardFlow({
   const [error, setError] = useState<string | null>(null);
   const [depositHash, setDepositHash] = useState<string | null>(null);
   const [subscribeHash, setSubscribeHash] = useState<string | null>(null);
+
+  useEffect(() => {
+    const draft = loadSubscribeDraft();
+    if (draft.depositAmount && !maxChargesInput) {
+      // Using draft values if relevant, or referral code from search params / draft
+    }
+    if (draft.planId && draft.planId === plan.id) {
+      if (draft.depositAmount) {
+        setMaxChargesInput(draft.depositAmount);
+      }
+    }
+  }, [plan.id]);
+
+  useEffect(() => {
+    const ref = searchParams.get("ref") || loadSubscribeDraft().referralCode;
+    saveSubscribeDraft({
+      planId: plan.id,
+      depositAmount: maxChargesInput,
+      referralCode: ref ?? undefined,
+    });
+  }, [plan.id, maxChargesInput, searchParams]);
 
   const tokenContract = plan.token || config.contracts.token;
   const meta = metaFor(metas, tokenContract);
@@ -120,6 +147,7 @@ export function SubscribeCardFlow({
         limit
       );
       setSubscribeHash(hash);
+      clearSubscribeDraft();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -156,6 +184,19 @@ export function SubscribeCardFlow({
           {error}
         </div>
       )}
+
+      <div className="flex justify-end">
+        <button
+          type="button"
+          className="text-[11px] text-muted hover:text-fg underline"
+          onClick={() => {
+            clearSubscribeDraft();
+            setMaxChargesInput("");
+          }}
+        >
+          {tr("Discard Draft")}
+        </button>
+      </div>
 
       {!isFunded && (
         <div className="space-y-2 rounded border border-edge p-2.5">

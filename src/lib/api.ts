@@ -28,6 +28,14 @@ export interface ApiPlan {
   subscriber_count?: number;
 }
 
+export interface ApiPlanAuditEntry {
+  timestamp: number;
+  actor: string;
+  change_type: string;
+  old_value: string | null;
+  new_value: string | null;
+}
+
 export interface ApiMandate {
   id: number;
   subscriber: string;
@@ -627,6 +635,7 @@ export const api = {
    * endpoint — the UI must hide the stats section rather than show stale zeros.
    */
   planStats: (planId: number) => get<ApiPlanStats>(`/api/plans/${planId}/stats`),
+  planAudit: (planId: number) => get<{ audit: ApiPlanAuditEntry[] }>(`/api/plans/${planId}/audit`).then((b) => b?.audit ?? null),
   webhooks: async (merchant: string) => {
     const headers = await merchantAuthHeaders(merchant);
     const body = await get<{ webhooks: ApiWebhook[] }>(

@@ -1,11 +1,13 @@
+import type { ApiCharge, ApiMandate, ApiPlan } from "./api";
+import type { TokenMeta } from "./token";
+import { fromStroops } from "./format";
 import { api, type ApiCharge, type ApiMandate } from "@/lib/api";
 import { mandateToApi } from "@/lib/chain";
 import { config } from "@/lib/config";
 import { feeSplit, type TokenMeta } from "@/lib/format";
-// The SDK-backed module loads on demand: a receipt is read after the page
-// has already painted, so the SDK need not ship with it.
 import { payflow, server } from "@/lib/lazy-payflow";
 import { loadTokenMeta } from "@/lib/token";
+
 
 export interface ParsedReceiptParams {
   txHash: string | null;
@@ -283,4 +285,69 @@ export async function downloadReceipt(receipt: ReceiptData): Promise<void> {
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+export interface ReceiptOptions {
+  charge: ApiCharge;
+  mandate: ApiMandate;
+  plan: ApiPlan | null;
+  tokenMeta: TokenMeta;
+}
+
+export function downloadReceiptPdf({ charge, mandate, plan, tokenMeta }: ReceiptOptions): void {
+  const merchant = mandate.merchant;
+  const planName = plan?.name || `Plan #${mandate.plan_id}`;
+  const amountFormatted = `${fromStroops(charge.amount, tokenMeta.decimals)} ${tokenMeta.symbol}`;
+  const chargeDate = new Date(charge.ledger * 1000).toUTCString();
+  const mandateId = String(mandate.id);
+  const chargeNum = String(charge.charges_made);
+  const txHash = charge.tx_hash;
+
+  const htmlContent = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Payment Receipt - Mandate #${mandateId}</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; padding: 40px; color: #111; }
+    h1 { font-size: 20px; border-bottom: 2px solid #333; padding-bottom: 10px; margin-bottom: 20px; }
+    .row { display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 14px; }
+    .label { font-weight: 600; color: #555; }
+    .value { font-family: monospace; }
+    .footer { margin-top: 40px; font-size: 12px; color: #777; border-top: 1px solid #ddd; pt: 10px; }
+  </style>
+</head>
+<body>
+  <h1>Payment Receipt</h1>
+  <div class="row"><span class="label">Merchant Name:</span> <span>${merchant}</span></div>
+  <div class="row"><span class="label">Plan:</span> <span>${planName}</span></div>
+  <div class="row"><span class="label">Amount Paid:</span> <span class="value">${amountFormatted}</span></div>
+  <div class="row"><span class="label">Token:</span> <span class="value">${tokenMeta.symbol}</span></div>
+  <div class="row"><span class="label">Charge Date:</span> <span>${chargeDate}</span></div>
+  <div class="row"><span class="label">Mandate ID:</span> <span class="value">#${mandateId}</span></div>
+  <div class="row"><span class="label">Charge Number:</span> <span class="value">#${chargeNum}</span></div>
+  <div class="row"><span class="label">Transaction Hash:</span> <span class="value" style="font-size: 11px;">${txHash}</span></div>
+  <div class="footer">
+    <p>Generated client-side via Payflow.</p>
+  </div>
+  <script>
+    window.onload = function() {
+      window.print();
+    };
+  </script>
+</body>
+</html>
+  `;
+
+  const blob = new Blob([htmlContent], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const win = window.open(url, "_blank");
+  if (!win) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `receipt-mandate-${mandateId}-charge-${chargeNum}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
 }
